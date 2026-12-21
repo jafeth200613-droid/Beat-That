@@ -1,0 +1,42 @@
+[
+  {
+    "id": "reto-equilibrio",
+    "categoria": "Equilibrio",
+    "titulo_es": "La moneda viajera",
+    "texto_en": "Balance a coin on your forehead for ten seconds.",
+    "texto_fr": "Fais tenir une pièce sur ton front pendant dix secondes.",
+    "texto_es": "Mantén una moneda en equilibrio sobre la frente durante diez segundos."
+  },
+  {
+    "id": "reto-punteria",
+    "categoria": "Puntería",
+    "titulo_es": "Aterrizaje perfecto",
+    "texto_en": "Toss a paper ball into a cup from three steps away.",
+    "texto_fr": "Lance une boule de papier dans un gobelet à trois pas.",
+    "texto_es": "Encesta una bola de papel en un vaso desde tres pasos de distancia."
+  },
+  {
+    "id": "reto-velocidad",
+    "categoria": "Velocidad",
+    "titulo_es": "Cambio de manos",
+    "texto_en": "Move five small objects from one bowl to another using one hand.",
+    "texto_fr": "Déplace cinq petits objets d'un bol à l'autre avec une seule main.",
+    "texto_es": "Pasa cinco objetos pequeños de un cuenco a otro usando una sola mano."
+  },
+  {
+    "id": "reto-coordinacion",
+    "categoria": "Coordinación",
+    "titulo_es": "Palmas alternas",
+    "texto_en": "Clap your hands three times, then tap your knees twice.",
+    "texto_fr": "Tape dans tes mains trois fois, puis touche tes genoux deux fois.",
+    "texto_es": "Da tres palmadas y luego toca tus rodillas dos veces."
+  },
+  {
+    "id": "reto-creatividad",
+    "categoria": "Creatividad",
+    "titulo_es": "Escultura exprés",
+    "texto_en": "Build the tallest paper tower you can in twenty seconds.",
+    "texto_fr": "Construis la plus haute tour en papier possible en vingt secondes.",
+    "texto_es": "Construye la torre de papel más alta que puedas en veinte segundos."
+  }
+]
