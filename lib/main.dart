@@ -147,9 +147,7 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
   Carta? _cartaEncontrada;
   String? _error;
   bool _cargando = true;
-  bool _procesandoImagen = false;
-  bool _escaneoSolicitado = false;
-  DateTime _ultimaLectura = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _escaneando = false;
 
   @override
   void initState() {
@@ -234,7 +232,6 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
       );
       await controller.initialize();
       _camera = controller;
-      await controller.startImageStream(_procesarImagen);
       if (!mounted) {
         await controller.dispose();
         return;
@@ -246,116 +243,81 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = 'No se pudo iniciar la cámara: $error';
+        _error = 'No se pudo iniciar la cámara. Revisa el permiso e inténtalo de nuevo.';
         _cargando = false;
       });
     }
   }
 
-  Future<void> _procesarImagen(CameraImage imagen) async {
-    final ahora = DateTime.now();
-    if (_procesandoImagen ||
-        _cartaEncontrada != null ||
-        (!_escaneoSolicitado &&
-            ahora.difference(_ultimaLectura) <
-                const Duration(milliseconds: 900))) {
-      return;
-    }
+  Future<void> _solicitarEscaneo() async {
+    final camera = _camera;
+    if (_escaneando || camera == null || !camera.value.isInitialized) return;
 
-    _procesandoImagen = true;
-    _escaneoSolicitado = false;
-    _ultimaLectura = ahora;
+    setState(() {
+      _escaneando = true;
+      _error = null;
+    });
+
+    XFile? foto;
     try {
-      final entrada = _crearEntrada(imagen);
-      if (entrada == null) {
-        throw StateError('El formato de imagen de la cámara no es compatible.');
-      }
-      final resultado = await _recognizer.processImage(entrada);
-      if (!mounted || resultado.text.isEmpty) return;
+      foto = await camera.takePicture();
+      final resultado = await _recognizer.processImage(
+        InputImage.fromFilePath(foto.path),
+      );
+      if (!mounted) return;
       final carta = buscarCarta(resultado.text, _cartas);
       if (carta != null) {
         setState(() {
           _cartaEncontrada = carta;
           _error = null;
         });
-        await _detenerFlujo();
+      } else {
+        setState(() {
+          _error =
+              'No se encontró la carta. Enfoca el texto e inténtalo de nuevo.';
+        });
       }
-    } catch (error) {
+    } on CameraException {
       if (mounted) {
         setState(() {
-          _error = 'No se pudo leer el texto. Inténtalo de nuevo: $error';
+          _error = 'No se pudo capturar la carta. Inténtalo de nuevo.';
+        });
+      }
+    } on PlatformException {
+      if (mounted) {
+        setState(() {
+          _error = 'No se pudo leer la carta. Inténtalo de nuevo.';
+        });
+      }
+    } on FileSystemException {
+      if (mounted) {
+        setState(() {
+          _error = 'No se pudo procesar la foto. Inténtalo de nuevo.';
+        });
+      }
+    } on Exception {
+      if (mounted) {
+        setState(() {
+          _error = 'No se pudo leer la carta. Inténtalo de nuevo.';
         });
       }
     } finally {
-      _procesandoImagen = false;
-    }
-  }
-
-  InputImage? _crearEntrada(CameraImage imagen) {
-    final camera = _camera;
-    if (camera == null || imagen.planes.isEmpty) return null;
-
-    final ajusteDispositivo = switch (camera.value.deviceOrientation) {
-      DeviceOrientation.portraitUp => 0,
-      DeviceOrientation.landscapeLeft => 90,
-      DeviceOrientation.portraitDown => 180,
-      DeviceOrientation.landscapeRight => 270,
-    };
-    final orientacion =
-        camera.description.lensDirection == CameraLensDirection.front
-        ? (camera.description.sensorOrientation + ajusteDispositivo) % 360
-        : (camera.description.sensorOrientation - ajusteDispositivo + 360) %
-              360;
-    final rotation = InputImageRotationValue.fromRawValue(orientacion);
-    if (rotation == null) return null;
-
-    final bytes = _bytesImagen(imagen);
-    final esIos = Platform.isIOS;
-    return InputImage.fromBytes(
-      bytes: bytes,
-      metadata: InputImageMetadata(
-        size: Size(imagen.width.toDouble(), imagen.height.toDouble()),
-        rotation: rotation,
-        format: esIos ? InputImageFormat.bgra8888 : InputImageFormat.nv21,
-        bytesPerRow: esIos ? imagen.planes.first.bytesPerRow : imagen.width,
-      ),
-    );
-  }
-
-  Uint8List _bytesImagen(CameraImage imagen) {
-    if (Platform.isIOS) return imagen.planes.first.bytes;
-
-    final ancho = imagen.width;
-    final alto = imagen.height;
-    final y = imagen.planes[0];
-    final u = imagen.planes[1];
-    final v = imagen.planes[2];
-    final salida = Uint8List(ancho * alto + (ancho * alto ~/ 2));
-    var indice = 0;
-
-    for (var fila = 0; fila < alto; fila++) {
-      final inicioFila = fila * y.bytesPerRow;
-      for (var columna = 0; columna < ancho; columna++) {
-        salida[indice++] =
-            y.bytes[inicioFila + columna * (y.bytesPerPixel ?? 1)];
+      if (foto != null) {
+        try {
+          await File(foto.path).delete();
+        } on FileSystemException {
+          if (mounted && _cartaEncontrada == null) {
+            setState(() {
+              _error = 'No se pudo eliminar la foto temporal.';
+            });
+          }
+        }
       }
-    }
-
-    for (var fila = 0; fila < alto ~/ 2; fila++) {
-      for (var columna = 0; columna < ancho ~/ 2; columna++) {
-        final indiceV = fila * v.bytesPerRow + columna * (v.bytesPerPixel ?? 1);
-        final indiceU = fila * u.bytesPerRow + columna * (u.bytesPerPixel ?? 1);
-        salida[indice++] = v.bytes[indiceV];
-        salida[indice++] = u.bytes[indiceU];
+      if (mounted) {
+        setState(() {
+          _escaneando = false;
+        });
       }
-    }
-    return salida;
-  }
-
-  Future<void> _detenerFlujo() async {
-    final camera = _camera;
-    if (camera != null && camera.value.isStreamingImages) {
-      await camera.stopImageStream();
     }
   }
 
@@ -363,21 +325,11 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
     setState(() {
       _cartaEncontrada = null;
       _error = null;
-      _escaneoSolicitado = true;
     });
     final camera = _camera;
     if (camera == null || !camera.value.isInitialized) {
       await _iniciarCamara();
-    } else if (!camera.value.isStreamingImages) {
-      await camera.startImageStream(_procesarImagen);
     }
-  }
-
-  void _solicitarEscaneo() {
-    setState(() {
-      _escaneoSolicitado = true;
-      _error = null;
-    });
   }
 
   @override
@@ -454,11 +406,21 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.icon(
-                  onPressed: _camera?.value.isInitialized == true
+                  onPressed:
+                      _camera?.value.isInitialized == true && !_escaneando
                       ? _solicitarEscaneo
                       : null,
-                  icon: const Icon(Icons.document_scanner_outlined),
-                  label: const Text('Escanear'),
+                  icon: _escaneando
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.document_scanner_outlined),
+                  label: Text(_escaneando ? 'Leyendo...' : 'Escanear'),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     textStyle: const TextStyle(
