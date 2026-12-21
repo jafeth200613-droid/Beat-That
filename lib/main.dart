@@ -160,7 +160,7 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
   }
 
   Future<void> _comprobarActualizacion() async {
-    if (!Platform.isAndroid) return;
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
 
     try {
       final instalada = await PackageInfo.fromPlatform();
@@ -194,18 +194,19 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
           ),
         );
       await _iniciarCamara();
-    } catch (error) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
-        _error = 'No se pudo preparar el escáner: $error';
+        _error = 'No se pudo preparar el escáner. Inténtalo de nuevo.';
         _cargando = false;
       });
     }
   }
 
   Future<void> _iniciarCamara() async {
-    if (defaultTargetPlatform != TargetPlatform.android &&
-        defaultTargetPlatform != TargetPlatform.iOS) {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
       setState(() {
         _error = 'El escáner está disponible en teléfonos Android y iPhone.';
         _cargando = false;
@@ -306,10 +307,12 @@ class _EscanerPageState extends State<EscanerPage> with WidgetsBindingObserver {
         try {
           await File(foto.path).delete();
         } on FileSystemException {
-          if (mounted && _cartaEncontrada == null) {
-            setState(() {
-              _error = 'No se pudo eliminar la foto temporal.';
-            });
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('No se pudo eliminar la foto temporal.'),
+              ),
+            );
           }
         }
       }

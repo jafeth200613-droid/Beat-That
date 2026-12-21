@@ -105,34 +105,99 @@ class UpdateService {
     for (var index = 0; index < componentCount; index++) {
       final latestComponent = index < latestVersion.core.length
           ? latestVersion.core[index]
-          : 0;
+          : '0';
       final currentComponent = index < currentVersion.core.length
           ? currentVersion.core[index]
-          : 0;
-      if (latestComponent != currentComponent) {
-        return latestComponent > currentComponent;
+          : '0';
+      final comparison = _compareNumericIdentifiers(
+        latestComponent,
+        currentComponent,
+      );
+      if (comparison != 0) {
+        return comparison > 0;
       }
     }
 
-    return currentVersion.isPrerelease && !latestVersion.isPrerelease;
+    final latestPrerelease = latestVersion.prereleaseIdentifiers;
+    final currentPrerelease = currentVersion.prereleaseIdentifiers;
+    if (latestPrerelease == null) return currentPrerelease != null;
+    if (currentPrerelease == null) return false;
+
+    final identifierCount = latestPrerelease.length > currentPrerelease.length
+        ? latestPrerelease.length
+        : currentPrerelease.length;
+    for (var index = 0; index < identifierCount; index++) {
+      if (index >= latestPrerelease.length) return false;
+      if (index >= currentPrerelease.length) return true;
+
+      final latestIdentifier = latestPrerelease[index];
+      final currentIdentifier = currentPrerelease[index];
+      if (latestIdentifier == currentIdentifier) continue;
+
+      final latestIsNumeric = RegExp(r'^\d+$').hasMatch(latestIdentifier);
+      final currentIsNumeric = RegExp(r'^\d+$').hasMatch(currentIdentifier);
+      if (latestIsNumeric && currentIsNumeric) {
+        return _compareNumericIdentifiers(latestIdentifier, currentIdentifier) >
+            0;
+      }
+      if (latestIsNumeric != currentIsNumeric) return !latestIsNumeric;
+      return latestIdentifier.compareTo(currentIdentifier) > 0;
+    }
+
+    return false;
+  }
+
+  static int _compareNumericIdentifiers(String left, String right) {
+    if (left.length != right.length) {
+      return left.length.compareTo(right.length);
+    }
+    return left.compareTo(right);
   }
 
   static _ParsedVersion? _parseVersion(String value) {
     final normalized = value.trim().replaceFirst(RegExp(r'^[vV]'), '');
     final withoutBuild = normalized.split('+').first;
-    final sections = withoutBuild.split('-');
-    final core = sections.first.split('.');
-    if (core.isEmpty || core.any((part) => !RegExp(r'^\d+$').hasMatch(part))) {
+    final prereleaseSeparator = withoutBuild.indexOf('-');
+    final coreText = prereleaseSeparator == -1
+        ? withoutBuild
+        : withoutBuild.substring(0, prereleaseSeparator);
+    final prereleaseText = prereleaseSeparator == -1
+        ? null
+        : withoutBuild.substring(prereleaseSeparator + 1);
+    final core = coreText.split('.');
+    if (core.isEmpty ||
+        core.any(
+          (part) =>
+              !RegExp(r'^\d+$').hasMatch(part) ||
+              (part.length > 1 && part.startsWith('0')),
+        )) {
       return null;
     }
 
-    return _ParsedVersion(core.map(int.parse).toList(), sections.length > 1);
+    List<String>? prereleaseIdentifiers;
+    if (prereleaseText != null) {
+      if (!RegExp(r'^[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$')
+          .hasMatch(prereleaseText)) {
+        return null;
+      }
+      prereleaseIdentifiers = prereleaseText.split('.');
+      if (prereleaseIdentifiers.any(
+        (identifier) =>
+            RegExp(r'^\d+$').hasMatch(identifier) &&
+            identifier.length > 1 &&
+            identifier.startsWith('0'),
+      )) {
+        return null;
+      }
+    }
+
+    return _ParsedVersion(core, prereleaseIdentifiers);
   }
 }
 
 class _ParsedVersion {
-  const _ParsedVersion(this.core, this.isPrerelease);
+  const _ParsedVersion(this.core, this.prereleaseIdentifiers);
 
-  final List<int> core;
-  final bool isPrerelease;
+  final List<String> core;
+  final List<String>? prereleaseIdentifiers;
 }

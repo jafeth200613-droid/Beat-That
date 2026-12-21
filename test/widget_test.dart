@@ -54,4 +54,24 @@ void main() {
     expect(UpdateService.isNewerVersion('0.9.9', '1.0.0'), isFalse);
     expect(UpdateService.isNewerVersion('latest', '1.0.0'), isFalse);
   });
+
+  test('ordena correctamente versiones preliminares y estables', () {
+    expect(
+      UpdateService.isNewerVersion('1.0.0-beta.2', '1.0.0-beta.1'),
+      isTrue,
+    );
+    expect(UpdateService.isNewerVersion('1.0.0', '1.0.0-rc.1'), isTrue);
+    expect(UpdateService.isNewerVersion('1.0.0-beta.1', '1.0.0'), isFalse);
+    expect(
+      UpdateService.isNewerVersion('1.0.0-beta.10', '1.0.0-beta.2'),
+      isTrue,
+    );
+    expect(
+      UpdateService.isNewerVersion(
+        '999999999999999999999999999999.0.0',
+        '1.0.0',
+      ),
+      isTrue,
+    );
+  });
 }
